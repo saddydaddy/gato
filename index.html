@@ -12,7 +12,7 @@
 <body>
 <canvas id="c"></canvas>
 <script>
-// Управление: ←/→ (A/D) бег · Space/↑/W прыжок · C/↓/S кувырок · Z падение назад · X падение вперёд
+// Управление: ←/→ (A/D) бег · Space/↑/W прыжок · Shift/C/↓/S кувырок · Ctrl/X падение вперёд · Z падение назад
 // Отпустил бег — кот тормозит.
 const VW = 640, VH = 360;               // холст вдвое больше → кот вдвое меньше на экране, пиксели мельче
 const cv = document.getElementById('c');
@@ -79,9 +79,9 @@ function update(dt) {
   for (const k of pressed.splice(0)) {
     if (busy()) continue;
     if (k === 'Space' || k === 'ArrowUp' || k === 'KeyW') start('jump');
-    else if (k === 'KeyC' || k === 'ArrowDown' || k === 'KeyS') start('roll');
+    else if (k === 'ShiftLeft' || k === 'ShiftRight' || k === 'KeyC' || k === 'ArrowDown' || k === 'KeyS') start('roll');
+    else if (k === 'ControlLeft' || k === 'ControlRight' || k === 'KeyX') start('fallFwd');
     else if (k === 'KeyZ') start('fallBack');
-    else if (k === 'KeyX') start('fallFwd');
   }
 
   const A = ANIMS[cat.anim];
@@ -185,7 +185,7 @@ function draw() {
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.font = '12px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('← → бег    Space прыжок    C кувырок    Z / X падение', VW / 2, VH - 12);
+  ctx.fillText('← → бег    Space прыжок    Shift кувырок    Ctrl падение вперёд    Z назад', VW / 2, VH - 12);
 }
 
 let last = performance.now();
