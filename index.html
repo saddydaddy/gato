@@ -12,7 +12,7 @@
 <body>
 <canvas id="c"></canvas>
 <script>
-// Управление: ←/→ (A/D) бег · Space/↑/W прыжок · Shift/C/↓/S кувырок · Ctrl/X падение вперёд · Z падение назад
+// Управление: ←/→ (A/D) бег · Space/↑/W прыжок · Shift/C/↓/S кувырок · Ctrl/X падение вперёд · Alt/Z падение назад
 // Отпустил бег — кот тормозит.
 const VW = 640, VH = 360;               // холст вдвое больше → кот вдвое меньше на экране, пиксели мельче
 const cv = document.getElementById('c');
@@ -44,11 +44,11 @@ const ANIMS = {
 // --- ввод ---
 const keys = new Set(), pressed = [];
 addEventListener('keydown', e => {
-  if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault();
+  if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','AltLeft','AltRight'].includes(e.code)) e.preventDefault();
   if (!e.repeat) pressed.push(e.code);
   keys.add(e.code);
 });
-addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('keyup', e => { if (e.code.startsWith('Alt')) e.preventDefault(); keys.delete(e.code); });  // Alt иначе открывает меню браузера
 addEventListener('blur', () => keys.clear());
 
 // --- кот ---
@@ -81,7 +81,7 @@ function update(dt) {
     if (k === 'Space' || k === 'ArrowUp' || k === 'KeyW') start('jump');
     else if (k === 'ShiftLeft' || k === 'ShiftRight' || k === 'KeyC' || k === 'ArrowDown' || k === 'KeyS') start('roll');
     else if (k === 'ControlLeft' || k === 'ControlRight' || k === 'KeyX') start('fallFwd');
-    else if (k === 'KeyZ') start('fallBack');
+    else if (k === 'AltLeft' || k === 'AltRight' || k === 'KeyZ') start('fallBack');
   }
 
   const A = ANIMS[cat.anim];
@@ -185,7 +185,7 @@ function draw() {
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.font = '12px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('← → бег    Space прыжок    Shift кувырок    Ctrl падение вперёд    Z назад', VW / 2, VH - 12);
+  ctx.fillText('← → бег    Space прыжок    Shift кувырок    Ctrl падение вперёд    Alt падение назад', VW / 2, VH - 12);
 }
 
 let last = performance.now();
