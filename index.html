@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motore Gatto</title>
+<style>
+  html,body{margin:0;height:100%;background:#fff;overflow:hidden}
+  canvas{display:block;width:100vw;height:100vh;object-fit:contain;image-rendering:pixelated;image-rendering:crisp-edges}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// Управление: ←/→ (A/D) бег · Space/↑/W прыжок · C/↓/S кувырок · Z падение назад · X падение вперёд
+// Отпустил бег — кот тормозит.
+const VW = 640, VH = 360;               // холст вдвое больше → кот вдвое меньше на экране, пиксели мельче
+const cv = document.getElementById('c');
+cv.width = VW; cv.height = VH;
+const ctx = cv.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+const GROUND_Y = 240;
+const JUMP_BOOST = 0.25;                // прыжок выше на 25%
+const JUMP_HOVER = 0.2;                 // секунд парения в верхней позе (кадр 6)
+const RUN_SPEED = 70;                   // px/с
+
+const meta = {"W": 64, "H": 64, "GO": 54, "anims": {"idle": {"row": 0, "frames": [{"h": 0, "sx": 0, "w": 23}, {"h": 0, "sx": 0, "w": 23}, {"h": 0, "sx": -1, "w": 23}, {"h": 0, "sx": -1, "w": 22}, {"h": 0, "sx": -1, "w": 22}, {"h": 0, "sx": 0, "w": 23}, {"h": 0, "sx": 0, "w": 24}, {"h": 0, "sx": 0, "w": 23}, {"h": 0, "sx": 0, "w": 23}, {"h": 0, "sx": 0, "w": 23}, {"h": 0, "sx": -1, "w": 23}, {"h": 0, "sx": -1, "w": 23}]}, "run": {"row": 1, "frames": [{"h": 0, "sx": 3, "w": 32}, {"h": 0, "sx": 4, "w": 32}, {"h": 0, "sx": 5, "w": 33}, {"h": 0, "sx": 1, "w": 31}, {"h": 0, "sx": -2, "w": 29}, {"h": 0, "sx": 6, "w": 31}, {"h": 0, "sx": 4, "w": 32}, {"h": 0, "sx": -3, "w": 30}, {"h": 0, "sx": 3, "w": 31}, {"h": 0, "sx": 4, "w": 31}, {"h": 0, "sx": -3, "w": 32}, {"h": 0, "sx": 5, "w": 33}]}, "jump": {"row": 2, "frames": [{"h": 0, "sx": 0, "w": 30}, {"h": 0, "sx": 0, "w": 29}, {"h": 2, "sx": -4, "w": 33}, {"h": 5, "sx": -4, "w": 32}, {"h": 7, "sx": -2, "w": 32}, {"h": 9, "sx": 0, "w": 30}, {"h": 7, "sx": 2, "w": 31}, {"h": 0, "sx": 1, "w": 31}, {"h": 0, "sx": 0, "w": 30}, {"h": 0, "sx": 1, "w": 31}, {"h": 0, "sx": 1, "w": 30}, {"h": 0, "sx": 2, "w": 31}]}, "fallBack": {"row": 3, "frames": [{"h": 0, "sx": 0, "w": 31}, {"h": 0, "sx": 2, "w": 32}, {"h": 2, "sx": -1, "w": 31}, {"h": 2, "sx": -2, "w": 33}, {"h": 2, "sx": -8, "w": 33}, {"h": 2, "sx": 6, "w": 32}, {"h": 0, "sx": -2, "w": 36}, {"h": 0, "sx": 0, "w": 35}, {"h": 0, "sx": 0, "w": 34}, {"h": 1, "sx": 1, "w": 32}, {"h": 0, "sx": 0, "w": 30}, {"h": 0, "sx": 2, "w": 31}]}, "fallFwd": {"row": 4, "frames": [{"h": 0, "sx": 0, "w": 31}, {"h": 1, "sx": -6, "w": 35}, {"h": 0, "sx": 1, "w": 34}, {"h": 1, "sx": -8, "w": 35}, {"h": 2, "sx": -7, "w": 35}, {"h": 0, "sx": 4, "w": 35}, {"h": 0, "sx": 1, "w": 36}, {"h": 0, "sx": 4, "w": 36}, {"h": 0, "sx": 2, "w": 36}, {"h": 0, "sx": -2, "w": 29}, {"h": 0, "sx": 1, "w": 31}, {"h": 0, "sx": 1, "w": 31}]}, "roll": {"row": 5, "frames": [{"h": 0, "sx": 0, "w": 24}, {"h": 0, "sx": 6, "w": 28}, {"h": 2, "sx": 2, "w": 22}, {"h": 5, "sx": 0, "w": 23}, {"h": 3, "sx": -2, "w": 23}, {"h": 3, "sx": 0, "w": 24}, {"h": 4, "sx": 1, "w": 27}, {"h": 5, "sx": -7, "w": 26}, {"h": 3, "sx": 0, "w": 26}, {"h": 0, "sx": 0, "w": 24}, {"h": 0, "sx": -1, "w": 24}, {"h": 0, "sx": -1, "w": 24}]}, "brake": {"row": 6, "frames": [{"h": 0, "sx": 4, "w": 29}, {"h": 0, "sx": 2, "w": 26}, {"h": 0, "sx": 2, "w": 26}, {"h": 0, "sx": 2, "w": 25}, {"h": 0, "sx": 3, "w": 25}, {"h": 0, "sx": 4, "w": 26}, {"h": 0, "sx": 5, "w": 25}, {"h": 0, "sx": 5, "w": 22}, {"h": 0, "sx": 4, "w": 26}, {"h": 0, "sx": 0, "w": 22}, {"h": 0, "sx": -1, "w": 19}, {"h": 0, "sx": -1, "w": 23}]}}};
+const img = new Image();
+img.src = 'assets/cat.png';
+
+// fps, loop, скорость по ходу анимации p∈[0,1] (множитель направления)
+const ANIMS = {
+  idle:     { fps: 8,  loop: true },
+  run:      { fps: 14, loop: true },
+  jump:     { fps: 16, loop: false, vx: () => RUN_SPEED * 0.8, steer: true,
+              dur: Array.from({ length: 12 }, (_, i) => 1 / 16 + (i === 5 ? JUMP_HOVER : 0)) },
+  roll:     { fps: 14, loop: false, vx: p => 95 * (p < 0.7 ? 1 : (1 - p) / 0.3) },
+  fallBack: { fps: 12, loop: false, vx: p => -30 * (1 - p) },
+  fallFwd:  { fps: 12, loop: false, vx: p => 35 * (1 - p) },
+  brake:    { fps: 16, loop: false, vx: (p, c) => c.v0 * (1 - p) * (1 - p) },
+};
+
+// --- ввод ---
+const keys = new Set(), pressed = [];
+addEventListener('keydown', e => {
+  if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'].includes(e.code)) e.preventDefault();
+  if (!e.repeat) pressed.push(e.code);
+  keys.add(e.code);
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+// --- кот ---
+const cat = { x: VW / 2, dir: 1, anim: 'idle', t: 0, v0: 0 };
+const start = (a, extra) => { cat.anim = a; cat.t = 0; Object.assign(cat, extra); };
+// кадр, прогресс 0..1 и флаг конца для анимации в момент t (поддерживает свою длительность кадров)
+function frameInfo(name, t) {
+  const A = ANIMS[name];
+  if (!A.dur) {
+    const n = Math.floor(t * A.fps);
+    return { i: A.loop ? n % 12 : Math.min(11, n), p: Math.min(1, t * A.fps / 12), done: t * A.fps >= 12, k: 0 };
+  }
+  const total = A.dur.reduce((s, d) => s + d, 0);
+  let acc = 0;
+  for (let i = 0; i < 12; i++) {
+    if (t < acc + A.dur[i]) return { i, p: t / total, done: false, k: (t - acc) / A.dur[i] };
+    acc += A.dur[i];
+  }
+  return { i: 11, p: 1, done: true, k: 1 };
+}
+const busy = () => ['jump', 'roll', 'fallBack', 'fallFwd'].includes(cat.anim);
+
+function update(dt) {
+  const L = keys.has('ArrowLeft') || keys.has('KeyA');
+  const R = keys.has('ArrowRight') || keys.has('KeyD');
+  const move = (R ? 1 : 0) - (L ? 1 : 0);
+
+  for (const k of pressed.splice(0)) {
+    if (busy()) continue;
+    if (k === 'Space' || k === 'ArrowUp' || k === 'KeyW') start('jump');
+    else if (k === 'KeyC' || k === 'ArrowDown' || k === 'KeyS') start('roll');
+    else if (k === 'KeyZ') start('fallBack');
+    else if (k === 'KeyX') start('fallFwd');
+  }
+
+  const A = ANIMS[cat.anim];
+  if (!busy()) {
+    if (move) {
+      if (cat.anim !== 'run') start('run');
+      cat.dir = move;
+    } else if (cat.anim === 'run') {
+      start('brake', { v0: RUN_SPEED });            // отпустили — тормозим
+    } else if (cat.anim === 'brake' && frameInfo('brake', cat.t).done) start('idle');
+  } else if (A.steer && move) cat.dir = move;
+
+  cat.t += dt;
+  const p = frameInfo(cat.anim, cat.t).p;
+  let v = 0;
+  if (cat.anim === 'run') v = RUN_SPEED;
+  else if (A.vx) v = A.vx(p, cat);
+  if (cat.anim === 'jump') v *= (move ? 1 : 0);      // в прыжке едем только если держим кнопку
+  cat.x += v * cat.dir * dt;
+  cat.x = Math.max(30, Math.min(VW - 30, cat.x));
+
+  if (busy() && frameInfo(cat.anim, cat.t).done) start('idle');
+}
+
+// Контактная тень: пиксельная, 3 слоя. В воздухе — меньше и бледнее.
+function contactShadow(cx, w, h) {
+  const air = Math.min(1, h / 14);
+  const fade = 1 - 0.65 * air;
+  const rx = Math.max(7, Math.round(w * 0.42 * (1 - 0.4 * air))), ry = 2;
+  const layers = [
+    { rx: rx + 3, ry: ry + 1, a: 0.10 },
+    { rx: rx,     ry: ry,     a: 0.20 },
+    { rx: rx - 4, ry: ry - 1, a: 0.28 },
+  ];
+  for (const Ly of layers) {
+    if (Ly.rx < 2) continue;
+    ctx.fillStyle = `rgba(0,0,0,${Ly.a * fade})`;
+    for (let y = -Ly.ry; y <= Ly.ry; y++) {
+      const hw = Math.round(Ly.rx * Math.sqrt(1 - (y * y) / (Ly.ry * Ly.ry + 0.001)));
+      ctx.fillRect(cx - hw, GROUND_Y + y, hw * 2, 1);
+    }
+  }
+}
+
+// --- пыль при торможении: пиксельные квадратики, растут и тают ---
+const dust = [];
+function spawnDust(x, speedK) {
+  const n = Math.random() < 0.6 * speedK ? 2 : 0;
+  for (let i = 0; i < n; i++) dust.push({
+    x: x + (Math.random() - 0.5) * 6, y: GROUND_Y - 1 - Math.random() * 2,
+    vx: -cat.dir * (8 + Math.random() * 22), vy: -(6 + Math.random() * 14),
+    s: 2 + (Math.random() < 0.3 ? 1 : 0), t: 0, life: 0.35 + Math.random() * 0.25,
+  });
+}
+function updateDust(dt) {
+  if (cat.anim === 'brake') {
+    const fi = frameInfo('brake', cat.t);
+    if (fi.i >= 2 && fi.i <= 10) spawnDust(cat.x + (cat.dir > 0 ? -4 : 4), 1 - fi.p * 0.7);
+  }
+  for (let i = dust.length - 1; i >= 0; i--) {
+    const d = dust[i]; d.t += dt; d.x += d.vx * dt; d.y += d.vy * dt; d.vy *= 0.94; d.vx *= 0.96;
+    if (d.t >= d.life) dust.splice(i, 1);
+  }
+}
+function drawDust() {
+  for (const d of dust) {
+    const k = d.t / d.life;
+    const a = k < 0.5 ? 0.55 : k < 0.8 ? 0.35 : 0.18;        // ступенчатое затухание (8-бит)
+    const s = d.s + (k > 0.4 ? 1 : 0);
+    ctx.fillStyle = `rgba(140,132,118,${a})`;
+    ctx.fillRect(Math.round(d.x), Math.round(d.y), s, s);
+  }
+}
+
+function draw() {
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, VW, VH);
+  if (!img.complete || !img.naturalWidth) return;
+
+  const A = ANIMS[cat.anim], a = meta.anims[cat.anim];
+  const fi = frameInfo(cat.anim, cat.t), frame = fi.i;
+  const f = a.frames[frame], { W, H, GO } = meta;
+
+  // прыжок выше на 25%: доп. подъём пропорционален высоте кадра; в верхней позе — лёгкое парение
+  let lift = 0;
+  if (cat.anim === 'jump') {
+    lift = Math.round(f.h * JUMP_BOOST);
+    if (frame === 5) lift += Math.round(Math.sin(fi.k * Math.PI) * 1.5);
+  }
+
+  contactShadow(Math.round(cat.x + f.sx * cat.dir), Math.max(f.w, 22), f.h + lift);
+
+  ctx.save();
+  ctx.translate(Math.round(cat.x), 0);
+  ctx.scale(cat.dir, 1);
+  ctx.drawImage(img, frame * W, a.row * H, W, H, -W / 2, GROUND_Y - GO - lift, W, H);
+  ctx.restore();
+  drawDust();
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt); updateDust(dt); draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
