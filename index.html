@@ -21,7 +21,7 @@ const ctx = cv.getContext('2d');
 ctx.imageSmoothingEnabled = false;
 
 const GROUND_Y = 240;
-const JUMP_BOOST = 0.25;                // прыжок выше на 25%
+const JUMP_BOOST_PX = Math.round(0.25 * 36);   // прыжок выше на 25% роста кота (36 px)
 const JUMP_HOVER = 0.2;                 // секунд парения в верхней позе (кадр 6)
 const RUN_SPEED = 70;                   // px/с
 
@@ -168,7 +168,8 @@ function draw() {
   // прыжок выше на 25%: доп. подъём пропорционален высоте кадра; в верхней позе — лёгкое парение
   let lift = 0;
   if (cat.anim === 'jump') {
-    lift = Math.round(f.h * JUMP_BOOST);
+    const maxH = Math.max(...a.frames.map(q => q.h));
+    lift = Math.round(f.h / maxH * JUMP_BOOST_PX);
     if (frame === 5) lift += Math.round(Math.sin(fi.k * Math.PI) * 1.5);
   }
 
@@ -180,6 +181,11 @@ function draw() {
   ctx.drawImage(img, frame * W, a.row * H, W, H, -W / 2, GROUND_Y - GO - lift, W, H);
   ctx.restore();
   drawDust();
+
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.font = '12px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('← → бег    Space прыжок    C кувырок    Z / X падение', VW / 2, VH - 12);
 }
 
 let last = performance.now();
