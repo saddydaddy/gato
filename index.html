@@ -6,7 +6,7 @@
 <title>Motore Gatto</title>
 <style>
   html,body{margin:0;height:100%;background:#fff;overflow:hidden}
-  canvas{display:block;width:100vw;height:100vh;object-fit:contain;image-rendering:pixelated;image-rendering:crisp-edges}
+  canvas{display:block;width:100vw;height:100vh;object-fit:contain;touch-action:none;user-select:none;-webkit-user-select:none;image-rendering:pixelated;image-rendering:crisp-edges}
 </style>
 </head>
 <body>
@@ -14,13 +14,11 @@
 <script>
 // Управление: ←/→ (A/D) бег · Space/↑/W прыжок · Shift/C/↓/S кувырок · Ctrl/X падение вперёд · Alt/Z падение назад
 // Отпустил бег — кот тормозит.
-const VW = 640, VH = 360;               // холст вдвое больше → кот вдвое меньше на экране, пиксели мельче
+let VW = 640, VH = 360;               // холст вдвое больше → кот вдвое меньше на экране, пиксели мельче
 const cv = document.getElementById('c');
-cv.width = VW; cv.height = VH;
 const ctx = cv.getContext('2d');
-ctx.imageSmoothingEnabled = false;
 
-const GROUND_Y = 240;
+let GROUND_Y = 240;
 const JUMP_BOOST_PX = Math.round(0.25 * 36);   // прыжок выше на 25% роста кота (36 px)
 const JUMP_HOVER = 0.2;                 // секунд парения в верхней позе (кадр 6)
 const RUN_SPEED = 70;                   // px/с
@@ -71,17 +69,66 @@ function frameInfo(name, t) {
 }
 const busy = () => ['jump', 'roll', 'fallBack', 'fallFwd'].includes(cat.anim);
 
+// --- тач: тап — бежать туда, свайп — прыжок в ту сторону ---
+const STOP_DIST = 16;                   // тормозной путь: начинаем тормозить заранее
+let touch = null;
+function canvasX(clientX) {             // с учётом полей от object-fit: contain
+  const r = cv.getBoundingClientRect(), k = Math.min(r.width / VW, r.height / VH);
+  return (clientX - r.left - (r.width - VW * k) / 2) / k;
+}
+cv.addEventListener('pointerdown', e => { touch = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+cv.addEventListener('pointermove', e => {
+  if (!touch || touch.id !== e.pointerId) return;
+  const dx = e.clientX - touch.x, dy = e.clientY - touch.y;
+  if (Math.hypot(dx, dy) < 30) return;
+  touch = null;                          // свайп распознан
+  if (busy()) return;
+  const d = Math.abs(dx) > Math.abs(dy) * 0.4 ? Math.sign(dx) : 0;
+  cat.target = null;
+  start('jump', { jumpDir: d });
+  if (d) cat.dir = d;
+});
+cv.addEventListener('pointerup', e => {
+  if (!touch || touch.id !== e.pointerId) return;
+  touch = null;                          // тап
+  cat.target = Math.max(30, Math.min(VW - 30, canvasX(e.clientX)));
+});
+cv.addEventListener('pointercancel', () => touch = null);
+
+// В портретной ориентации холст уже, чтобы кот не становился крошечным
+function resize() {
+  const portrait = innerHeight > innerWidth;
+  cat.x = cat.x / VW * (portrait ? 360 : 640);   // сохраняем положение в долях экрана
+  VW = portrait ? 360 : 640;
+  VH = portrait ? Math.round(360 * innerHeight / innerWidth) : 360;
+  GROUND_Y = Math.round(VH * 2 / 3);
+  cv.width = VW; cv.height = VH;
+  ctx.imageSmoothingEnabled = false;
+  cat.x = Math.max(30, Math.min(VW - 30, cat.x));
+  cat.target = null;
+}
+addEventListener('resize', resize);
+resize();
+
 function update(dt) {
   const L = keys.has('ArrowLeft') || keys.has('KeyA');
   const R = keys.has('ArrowRight') || keys.has('KeyD');
-  const move = (R ? 1 : 0) - (L ? 1 : 0);
+  let move = (R ? 1 : 0) - (L ? 1 : 0);
+  if (move) cat.target = null;           // клавиши важнее тапа
 
   for (const k of pressed.splice(0)) {
     if (busy()) continue;
-    if (k === 'Space' || k === 'ArrowUp' || k === 'KeyW') start('jump');
+    if (k === 'Space' || k === 'ArrowUp' || k === 'KeyW') start('jump', { jumpDir: null });
     else if (k === 'ShiftLeft' || k === 'ShiftRight' || k === 'KeyC' || k === 'ArrowDown' || k === 'KeyS') start('roll');
     else if (k === 'ControlLeft' || k === 'ControlRight' || k === 'KeyX') start('fallFwd');
     else if (k === 'AltLeft' || k === 'AltRight' || k === 'KeyZ') start('fallBack');
+  }
+
+  if (cat.anim === 'jump' && cat.jumpDir != null) move = cat.jumpDir;
+  else if (!move && cat.target != null && !(busy() && cat.anim !== 'jump')) {
+    const left = cat.target - cat.x;
+    if (Math.abs(left) > STOP_DIST) move = Math.sign(left);
+    else cat.target = null;
   }
 
   const A = ANIMS[cat.anim];
@@ -185,7 +232,9 @@ function draw() {
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.font = '12px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('← → бег    Space прыжок    Shift кувырок    Ctrl падение вперёд    Alt падение назад', VW / 2, VH - 12);
+  ctx.fillText(matchMedia('(pointer: coarse)').matches
+    ? 'тап — бежать    свайп — прыжок'
+    : '← → бег    Space прыжок    Shift кувырок    Ctrl падение вперёд    Alt падение назад', VW / 2, VH - 12);
 }
 
 let last = performance.now();
